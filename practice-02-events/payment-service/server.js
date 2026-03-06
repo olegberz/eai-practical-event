@@ -21,15 +21,31 @@ async function main() {
     console.log(`[Payment] Processing ${correlationId} (attempt ${retryCount + 1})`);
 
     try {
-      // TODO (student): Implement payment validation logic
-      // - Simulate success/failure based on FAIL_RATE
-      // - On success: ack the message and publish a result event to RESULTS_EXCHANGE
-      // - Throw an error to trigger the retry/DLQ logic below
+        const FAIL_RATE = parseInt(process.env.PAYMENT_FAIL_RATE) || 20;
 
-      throw new Error('Not implemented — replace this with your logic');
+        if (Math.random() * 100 < FAIL_RATE) {
+            throw new Error("Payment failed due to random error");
+        }
 
-    } catch (err) {
-      // Retry / DLQ logic (provided as reference — study this for other services)
+        channel.ack(msg);
+
+        const resultEvent = {
+            correlationId,
+            source: "payment",
+            status: "success",
+            timestamp: new Date().toISOString(),
+            details: { message: "Payment validated successfully" }
+        };
+
+        channel.publish('results.payment', '', Buffer.from(JSON.stringify(resultEvent)), {
+            headers: { correlationId },
+            contentType: "application/json"
+        });
+
+        console.log(`[Payment] Success: ${correlationId}`);
+        return; 
+
+    } catch (err) { 
       if (retryCount >= MAX_RETRIES - 1) {
         channel.publish(process.env.DLQ_EXCHANGE, '', msg.content, {
           headers: msg.properties.headers
